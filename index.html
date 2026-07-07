@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>주택준공실적</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body { margin: 0; padding: 20px; font-family: sans-serif; }
+    .wrap { width: 100%; height: 560px; }
+    #status { font-size: 13px; color: #666; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div id="status">데이터 불러오는 중...</div>
+  <div class="wrap">
+    <canvas id="chart"></canvas>
+  </div>
+
+  <script>
+    const API_URL = "YOUR_WORKER_URL";
+
+    const formData = new URLSearchParams({
+      statblId: "T237273130004614",
+      callFirstYn: "",
+      selAllChkYn: "Y",
+      wrttimeType: "B",
+      uiChgVal: "",
+      dtacycleCd: "MM",
+      wrttimeStartYear: "2017",
+      wrttimeStartQt: "06",
+      wrttimeEndYear: "2026",
+      wrttimeEndQt: "05",
+      dtadvsVal: "OD",
+      wrttimeLastestVal: "10",
+      chartType: "line",
+      defItm: "10001",
+      defChartType: "line",
+      defDtadvsVal: "OD",
+      chkItms: "10001",
+
+      // 전국>총계, 서울>총계
+      chkClss: "50019,50046",
+
+      chkGrps: "",
+      chartStockType: "",
+      chart23Type: "2D",
+      region_opt_al: "",
+      region_opt_ar: "",
+      region_sel: "",
+      isYearAsLegend: "",
+      itm: "",
+      itmType: "0"
+    });
+
+    async function loadData() {
+      const status = document.getElementById("status");
+
+      const res = await fetch(API_URL, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8"
+        },
+        body: formData
+      });
+
+      const json = await res.json();
+      console.log("REB response:", json);
+
+      const labels = json.data?.years || json.years || [];
+      const chartData = json.data?.chartData || json.chartData || [];
+      const categories = json.data?.categories?.[0] || json.categories?.[0] || [];
+
+      if (!labels.length || !chartData.length) {
+        status.textContent = "데이터가 없습니다. Worker 또는 요청 파라미터를 확인하세요.";
+        return;
+      }
+
+      const rawSeries = chartData[0];
+
+      const wanted = [
+        "전국>총계",
+        "서울>총계"
+      ];
+
+      const datasets = wanted.map(name => {
+        const idx = categories.indexOf(name);
+        if (idx === -1) return null;
+
+        return {
+          label: name,
+          data: rawSeries[idx],
+          fill: false,
+          tension: 0.25
+        };
+      }).filter(Boolean);
+
+      if (!datasets.length) {
+        status.textContent = "표시할 시리즈를 찾지 못했습니다.";
+        return;
+      }
+
+      status.textContent = `업데이트 완료: ${labels[0]} ~ ${labels[labels.length - 1]}`;
+
+      new Chart(document.getElementById("chart"), {
+        type: "line",
+        data: {
+          labels,
+          datasets
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            title: {
+              display: true,
+              text: "주택준공실적"
+            },
+            legend: {
+              position: "bottom"
+            },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.dataset.label}: ${Number(ctx.raw).toLocaleString()}호`
+              }
+            }
+          },
+          scales: {
+            y: {
+              title: {
+                display: true,
+                text: "호"
+              },
+              ticks: {
+                callback: value => Number(value).toLocaleString()
+              }
+            }
+          }
+        }
+      });
+    }
+
+    loadData().catch(err => {
+      console.error(err);
+      document.getElementById("status").textContent =
+        "데이터를 불러오지 못했습니다: " + err;
+    });
+  </script>
+</body>
+</html>
